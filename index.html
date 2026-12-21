@@ -203,6 +203,7 @@ h1,h2{font-family:Fredoka,sans-serif;line-height:1.05;margin:0;text-wrap:balance
 .share{display:flex;flex-wrap:wrap}.share input{flex:1 1 180px}.share button,.share a{flex:1 0 auto}
 #qrbox{margin:8px 0}.qr{width:200px;max-width:70%;margin:auto;border-radius:12px;overflow:hidden;border:2px solid var(--line)}.qr svg{display:block;width:100%;height:auto}
 #peek{display:none;flex-basis:100%}
+#vk{display:none}
 #cf #msg{flex:1 1 0;width:auto;min-width:0}
 #pl .rk1{color:#d9a400}#pl .rk2{color:#8a94a6}#pl .rk3{color:#b8733b}
 #pl .rk1,#pl .rk2,#pl .rk3{font-size:16px;font-weight:900}
@@ -247,6 +248,20 @@ h1,h2{font-family:Fredoka,sans-serif;line-height:1.05;margin:0;text-wrap:balance
  #peek .good{color:#1d9a5f;font-weight:800}#peek .close,#peek .close-all{color:#d98a00;font-weight:800}#peek .info{color:#3a63e0;font-weight:800}#peek .bad{color:var(--pink);font-weight:800}
 }
 @media(max-width:520px){#top{padding:6px 10px}#clock{font-size:20px;min-width:70px}#clock svg{width:28px;height:28px}}
+@media(max-width:700px){
+ body.vk #vk{display:block;flex-basis:100%;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+ body.vk #game{padding-bottom:calc(var(--cfh,260px) + 12px + env(safe-area-inset-bottom))}
+ body.vk #peek{max-height:46px}
+ #vk .r{display:flex;gap:4px;margin-top:5px}
+ #vk .r>i{flex:.5}
+ #vk button{flex:1 1 0;min-width:0;min-height:0;height:42px;padding:0;border-radius:8px;background:var(--blue);color:#fff;font-size:19px;font-weight:700;box-shadow:0 2px 0 rgba(0,0,0,.28)}
+ #vk button:active{filter:brightness(1.4)}
+ #vk .fn{background:var(--deep);font-size:16px}
+ #vk .fn.on{background:var(--sun);color:var(--ink)}
+ #vk .bk{flex-grow:1.5}#vk .s15{flex-grow:1.4}
+ #vk .sp{flex-grow:4.2;font-size:13px;font-weight:600}
+ #vk .go{flex-grow:1.6;background:var(--mint);color:#0b1850}
+}
 @media(orientation:landscape) and (max-height:520px) and (min-width:560px){
  #game{grid-template-columns:minmax(0,170px) minmax(0,1fr) minmax(0,230px);grid-template-areas:"top top top" "pl board chat";gap:6px;padding:6px max(1vw,8px) 8px}
  #top{position:static;padding:4px 10px;grid-template-columns:auto minmax(0,1fr) auto;box-shadow:none}
@@ -353,7 +368,7 @@ h1,h2{font-family:Fredoka,sans-serif;line-height:1.05;margin:0;text-wrap:balance
     <div id="hintbar"></div>
     <div id="reacts" aria-label="Quick reactions" hidden></div>
   </section>
-  <aside id="chat"><div id="log" aria-live="polite"></div><form id="cf"><div id="peek" aria-hidden="true"></div><input id="msg" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="Type your guess here…" aria-label="Chat or guess"><button type="submit" id="send">Send</button></form></aside>
+  <aside id="chat"><div id="log" aria-live="polite"></div><form id="cf"><div id="peek" aria-hidden="true"></div><input id="msg" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="Type your guess here…" aria-label="Chat or guess"><button type="submit" id="send">Send</button><div id="vk" role="group" aria-label="On-screen keyboard"></div></form></aside>
 </main>
 <script type="module" src="/js/app.js"></script>
 </body></html>
