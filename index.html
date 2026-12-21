@@ -247,7 +247,7 @@ h1,h2{font-family:Fredoka,sans-serif;line-height:1.05;margin:0;text-wrap:balance
  #peek .good{color:#1d9a5f;font-weight:800}#peek .close,#peek .close-all{color:#d98a00;font-weight:800}#peek .info{color:#3a63e0;font-weight:800}#peek .bad{color:var(--pink);font-weight:800}
 }
 @media(max-width:520px){#top{padding:6px 10px}#clock{font-size:20px;min-width:70px}#clock svg{width:28px;height:28px}}
-@media(orientation:landscape) and (max-height:520px){
+@media(orientation:landscape) and (max-height:520px) and (min-width:560px){
  #game{grid-template-columns:minmax(0,170px) minmax(0,1fr) minmax(0,230px);grid-template-areas:"top top top" "pl board chat";gap:6px;padding:6px max(1vw,8px) 8px}
  #top{position:static;padding:4px 10px;grid-template-columns:auto minmax(0,1fr) auto;box-shadow:none}
  #roundlab{grid-column:auto;grid-area:auto}#rnd{display:none}.rmob{display:inline}
@@ -273,7 +273,7 @@ h1,h2{font-family:Fredoka,sans-serif;line-height:1.05;margin:0;text-wrap:balance
  body.drawing #cf{display:flex}
  #hintbar{padding:4px 8px;font-size:13px}
 }
-@media(orientation:landscape) and (max-height:520px) and (max-width:760px){
+@media(orientation:landscape) and (max-height:520px) and (min-width:560px) and (max-width:760px){
  #game{grid-template-columns:minmax(0,104px) minmax(0,1fr) minmax(0,190px)}
  #pl li{grid-template-columns:22px minmax(0,1fr) auto;padding:3px}#pl .rk{display:none}#pl .nm{font-size:12px}#pl .sub{font-size:11px}
  .kick{font-size:10px;padding:0 4px}
