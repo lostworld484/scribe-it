@@ -693,8 +693,64 @@ function placeBar() {
   f.style.bottom = off > 1 ? off + 'px' : '';
 }
 if (window.visualViewport) { visualViewport.addEventListener('resize', placeBar); visualViewport.addEventListener('scroll', placeBar); }
-$('#msg').addEventListener('focus', () => { if (small()) { document.body.classList.add('kb'); updatePeek(); } setTimeout(placeBar, 300); });
-$('#msg').addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== $('#msg')) { document.body.classList.remove('kb'); placeBar(); } }, 150); });
+$('#msg').addEventListener('focus', () => { if (small()) { document.body.classList.add('kb'); updatePeek(); } if (useVK()) { document.body.classList.add('vk'); window.scrollTo(0, 0); } setTimeout(placeBar, 300); });
+$('#msg').addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== $('#msg')) { document.body.classList.remove('kb', 'vk'); placeBar(); } }, 150); });
+
+/* ---------- on-screen keyboard (phones): keeps the drawing big, like skribbl ---------- */
+const VK_L = [['q','w','e','r','t','y','u','i','o','p'], ['a','s','d','f','g','h','j','k','l'], ['shift','z','x','c','v','b','n','m','back']];
+const VK_S = [['1','2','3','4','5','6','7','8','9','0'], ['-', "'", ',', '!', '?', '&', ':', ';', '/'], ['(', ')', '+', '=', '@', '#', '"', 'back']];
+let vkSym = false, vkUp = false, vkOff = false, vkRep = 0;
+const vkEl = $('#vk');
+const useVK = () => !vkOff && matchMedia('(max-width:700px)').matches && matchMedia('(pointer:coarse)').matches
+  && !matchMedia('(orientation: landscape) and (max-height: 520px) and (min-width: 560px)').matches;
+function syncVK() { $('#msg').inputMode = useVK() ? 'none' : 'text'; }
+function vkBuild() {
+  vkEl.textContent = '';
+  const mk = (cls, label, k, aria) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label; b.dataset.k = k;
+    if (aria) b.setAttribute('aria-label', aria); return b;
+  };
+  (vkSym ? VK_S : VK_L).forEach(r => {
+    const row = document.createElement('div'); row.className = 'r';
+    if (r.length === 9) row.append(document.createElement('i'));
+    r.forEach(k => row.append(k === 'shift' ? mk('fn' + (vkUp ? ' on' : ''), '⇧', 'shift', 'Shift')
+      : k === 'back' ? mk('fn bk', '⌫', 'back', 'Backspace') : mk('', vkUp && !vkSym ? k.toUpperCase() : k, k)));
+    if (r.length === 9) row.append(document.createElement('i'));
+    vkEl.append(row);
+  });
+  const last = document.createElement('div'); last.className = 'r';
+  last.append(mk('fn s15', vkSym ? 'ABC' : '123', 'sym'), mk('fn', '⌨', 'native', 'Use the phone keyboard'),
+    mk('sp', 'space', 'space', 'Space'), mk('', '.', '.'), mk('fn go', '↵', 'enter', 'Send'));
+  vkEl.append(last);
+}
+function vkPress(k) {
+  const i = $('#msg');
+  if (k === 'sym') { vkSym = !vkSym; vkBuild(); return; }
+  if (k === 'shift') { vkUp = !vkUp; vkBuild(); return; }
+  if (k === 'native') { vkOff = true; syncVK(); document.body.classList.remove('vk'); i.blur(); i.focus(); return; }
+  if (k === 'enter') { $('#cf').requestSubmit(); return; }
+  let s = i.selectionStart ?? i.value.length, e = i.selectionEnd ?? s;
+  if (k === 'back') { if (s === e && s > 0) s--; i.setRangeText('', s, e, 'end'); }
+  else {
+    const ch = k === 'space' ? ' ' : (vkUp && !vkSym ? k.toUpperCase() : k);
+    if (i.value.length - (e - s) >= 120) return;
+    i.setRangeText(ch, s, e, 'end');
+    if (vkUp) { vkUp = false; vkBuild(); }
+  }
+  i.dispatchEvent(new Event('input', { bubbles: true }));
+}
+const vkStop = () => { clearTimeout(vkRep); clearInterval(vkRep); };
+vkEl.addEventListener('mousedown', e => e.preventDefault());           // keep the chat box focused
+vkEl.addEventListener('contextmenu', e => e.preventDefault());
+vkEl.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  vkPress(b.dataset.k);
+  if (b.dataset.k === 'back') { vkStop(); vkRep = setTimeout(() => { vkRep = setInterval(() => vkPress('back'), 60); }, 380); }
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => vkEl.addEventListener(t, vkStop));
+$('#send').addEventListener('mousedown', e => { if (document.body.classList.contains('vk')) e.preventDefault(); });
+if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--cfh', $('#cf').offsetHeight + 'px')).observe($('#cf'));
+vkBuild(); syncVK(); addEventListener('resize', syncVK);
 
 /* ---------- QR code ---------- */
 function qrSvg(text) {
