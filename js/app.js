@@ -768,7 +768,7 @@ async function cleanupRooms() {
 }
 
 /* ---------- sideways phones: size the board to the space left above tools/hints ---------- */
-const shortLandscape = () => matchMedia('(orientation: landscape) and (max-height: 520px)').matches;
+const shortLandscape = () => matchMedia('(orientation: landscape) and (max-height: 520px) and (min-width: 560px)').matches;
 function fitBoard() {
   if (!shortLandscape()) { document.documentElement.style.removeProperty('--below'); return; }
   let below = 0;
