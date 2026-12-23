@@ -250,12 +250,13 @@ function pool(set) {
 }
 function pickN(set) {
   let p = pool(set); const o = []; let n = 0;
-  if (set.diff && set.diff !== 'mixed') { const f = p.filter(w => diffOf(w) === set.diff); if (f.length >= 3) p = f; }
-  else for (const d of ['easy', 'medium', 'hard']) { const f = p.filter(w => diffOf(w) === d && !o.includes(w)); if (f.length) o.push(f[rnd(f.length)]); }
+  const diff = set.diff === 'easy' || set.diff === 'medium' ? set.diff : 'mixed';   // rooms made before the 'hard' level was removed fall back to mixed
+  if (diff !== 'mixed') { const f = p.filter(w => diffOf(w) === diff); if (f.length >= 3) p = f; }
+  else for (const d of ['easy', 'easy', 'medium']) { const f = p.filter(w => diffOf(w) === d && !o.includes(w)); if (f.length) o.push(f[rnd(f.length)]); }   // mixed = two one-word choices + one two-word choice
   while (o.length < 3 && n++ < 400) { const w = p[rnd(p.length)]; if (!o.includes(w)) o.push(w); }
   return o;
 }
-const PACK_ORDER = ['classic', 'nature', 'food', 'household', 'vehicles', 'places', 'sports', 'people', 'body', 'school', 'tech', 'fantasy', 'festivals', 'desi', 'silly', 'hindi'].filter(k => PACKS[k]);
+const PACK_ORDER = ['classic', 'nature', 'food', 'household', 'vehicles', 'places', 'sports', 'people', 'body', 'school', 'tech', 'fantasy', 'festivals', 'desi', 'hindi'].filter(k => PACKS[k]);
 const packSize = k => PACKS[k][1].split(',').length;
 // Players with the same score share a place: 100, 100, 80 -> 1st, 1st, 3rd.
 const rankOf = (score, all) => 1 + all.filter(v => v > score).length;
@@ -567,7 +568,7 @@ function overlay() {
         <div class="set">
           <label>Rounds${sel('sR', [2, 3, 4, 5, 6, 8])}</label>
           <label>Draw time${sel('sT', [40, 60, 80, 100, 120, 150], n => n + ' sec')}</label>
-          <label>Difficulty<select id="sD" ${dis}>${[['mixed', 'Mixed'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
+          <label>Difficulty<select id="sD" ${dis}>${[['mixed', 'Mixed'], ['easy', 'Easy (1 word)'], ['medium', 'Medium (2 words)']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
           <label>Hint letters${sel('sH', [0, 1, 2, 3, 4, 5])}</label>
           <label>Max players${sel('sM', [4, 6, 8, 10, 12, 16, 20])}</label>
         </div></section>
@@ -602,7 +603,7 @@ function overlay() {
   if (S.ph === 'reveal') { const rr = $('#ov .rate'); if (rr) rr.outerHTML = rateRow(); }
   if (S.ph === 'lobby') {
     const f = document.activeElement, put = (i, v) => { const el = $(i); if (el && f !== el) el.value = v; };
-    put('#sR', S.set.rounds); put('#sT', S.set.time); put('#sH', S.set.hints); put('#sM', S.set.max); put('#sD', S.set.diff || 'mixed'); put('#sW', S.set.custom || '');
+    put('#sR', S.set.rounds); put('#sT', S.set.time); put('#sH', S.set.hints); put('#sM', S.set.max); put('#sD', ['easy', 'medium'].includes(S.set.diff) ? S.set.diff : 'mixed'); put('#sW', S.set.custom || '');
     const o = $('#sO'); if (o) o.checked = !!S.set.only;
     const custom = S.set.pmode === 'custom', on = custom ? S.set.packs.filter(k => PACKS[k]) : DEFAULT_PACKS;
     document.querySelectorAll('[data-pk]').forEach(b => b.setAttribute('aria-pressed', on.includes(b.dataset.pk)));
@@ -640,7 +641,7 @@ $('#ov').addEventListener('change', e => {
   if (m[id]) pendingSet = { ...(pendingSet || {}), [m[id]]: +e.target.value };
   if (id === 'sW') pendingSet = { ...(pendingSet || {}), custom: e.target.value.slice(0, 600) };
   if (id === 'sO') pendingSet = { ...(pendingSet || {}), only: e.target.checked };
-  if (id === 'sD') pendingSet = { ...(pendingSet || {}), diff: ['mixed', 'easy', 'medium', 'hard'].includes(e.target.value) ? e.target.value : 'mixed' };
+  if (id === 'sD') pendingSet = { ...(pendingSet || {}), diff: ['mixed', 'easy', 'medium'].includes(e.target.value) ? e.target.value : 'mixed' };
 });
 function rate(v) { const id = me(); if (S.dr === id) return; net.set(`${base}/rate/${S.tid}/${id}`, RATE[id] === v ? null : v); }
 $('#hintbar').addEventListener('click', e => { const b = e.target.closest('[data-rate]'); if (b) rate(+b.dataset.rate); });
@@ -681,11 +682,16 @@ function floatReact(r, u) {
 
 /* ---------- keyboard-safe chat bar (phones) ---------- */
 const small = () => matchMedia('(max-width:700px)').matches;
+let peekT = 0;
 function updatePeek() {
   if (!document.body.classList.contains('kb')) return;
   const pk = $('#peek'); pk.innerHTML = '';
   [...$('#log').children].slice(-3).forEach(n => pk.append(n.cloneNode(true)));
+  pk.classList.remove('gone'); clearTimeout(peekT);                    // fades away after 5s; a new message brings it back
+  peekT = setTimeout(() => pk.classList.add('gone'), 5000);
 }
+$('#peek').addEventListener('mousedown', e => e.preventDefault());       // keep the chat box focused
+$('#peek').addEventListener('click', () => { $('#peek').classList.add('gone'); clearTimeout(peekT); });  // tap to dismiss
 function placeBar() {
   const vv = window.visualViewport, f = $('#cf');
   if (!vv || !small()) { f.style.bottom = ''; return; }
