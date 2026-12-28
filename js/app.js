@@ -198,7 +198,7 @@ function onState() {
   if (S.ban[me()]) return leave('You were removed from the room.');
   if (S.tid !== subTid) resubTid();
   resubSecret();
-  if (S.tid !== prevTid && S.ph === 'choose') { addMsg(S.dr === me() ? 'Your turn! Pick a word to draw.' : nameOf(S.dr) + ' is choosing a word', 'info'); if (S.dr === me()) { sfx('turn'); if (document.hidden) startFlash('Your turn! Draw now'); } }
+  if (S.tid !== prevTid && S.ph === 'choose') { addMsg(S.dr === me() ? 'Your turn! Pick a word to draw.' : nameOf(S.dr) + ' is choosing a word', S.dr === me() ? 'info turn' : 'info'); if (S.dr === me()) { sfx('turn'); if (document.hidden) startFlash('Your turn! Draw now'); } }
   if (prevPh === 'lobby' && S.ph === 'choose') { shots = []; lastCard = null; }
   if (prevPh === 'draw' && S.ph === 'reveal' && S.word) snapshot();
   if (prevPh === 'draw' && S.ph === 'reveal') sfx('end');
@@ -460,12 +460,25 @@ $('#tools').addEventListener('click', e => {
 });
 
 /* ---------- chat ---------- */
+// Phones: newest message on top, because that part of the chat panel is always on screen. Laptops / sideways phones: newest at the bottom.
+let logRev = false, msgN = 0;
+const wantRev = () => matchMedia('(max-width:700px)').matches && !matchMedia('(orientation: landscape) and (max-height: 520px) and (min-width: 560px)').matches;
+function syncLogOrder() {
+  const w = wantRev(); if (w === logRev) return;
+  logRev = w; const l = $('#log'); [...l.children].reverse().forEach(n => l.append(n)); l.scrollTop = w ? 0 : l.scrollHeight;
+}
+addEventListener('resize', syncLogOrder);
 function addMsg(t, cls, pid) {
-  const p = document.createElement('p'); if (cls) p.className = cls;
+  syncLogOrder();
+  const p = document.createElement('p'); p.className = ((cls || '') + (msgN++ % 2 ? ' alt' : '') + ' new').trim();   // 'alt' = fixed alternate shading; 'new' = brief highlight
   if (pid) { const b = document.createElement('b'); b.textContent = nameOf(pid) + ':'; p.append(b); }
   p.append(document.createTextNode(t));
-  const l = $('#log'), stick = l.scrollTop + l.clientHeight >= l.scrollHeight - 30;
-  l.append(p); while (l.children.length > 150) l.firstChild.remove(); if (stick) l.scrollTop = l.scrollHeight;
+  const l = $('#log'), stick = logRev ? l.scrollTop < 30 : l.scrollTop + l.clientHeight >= l.scrollHeight - 30;
+  if (logRev) l.prepend(p); else l.append(p);
+  while (l.children.length > 150) (logRev ? l.lastChild : l.firstChild).remove();
+  if (stick) l.scrollTop = logRev ? 0 : l.scrollHeight;
+  setTimeout(() => p.classList.remove('new'), 1900);
+  if (/\b(info|bad)\b/.test(p.className)) setTimeout(() => { p.style.opacity = 0; setTimeout(() => p.remove(), 600); }, 30000);   // joined / left / room notices tidy themselves away
   updatePeek();
 }
 function onChat(m) {
@@ -707,9 +720,11 @@ let peekKey = '';
 function updatePeek() {
   if (!document.body.classList.contains('kb')) return;
   const pk = $('#peek');
-  const msgs = [...$('#log').children].filter(n => !n.classList.contains('info')).slice(-4);
-  const key = msgs.map(n => n.className + '|' + n.textContent).join('\n');
-  if (key !== peekKey) { peekKey = key; pk.innerHTML = ''; msgs.forEach(n => pk.append(n.cloneNode(true))); pk.classList.remove('gone'); }
+  const kids = [...$('#log').children]; if (logRev) kids.reverse();
+  const msgs = kids.filter(n => !n.classList.contains('info') && !n.classList.contains('bad')).slice(-4);
+  const cl = n => n.className.replace(/\b(new|alt)\b/g, '').trim();
+  const key = msgs.map(n => cl(n) + '|' + n.textContent).join('\n');
+  if (key !== peekKey) { peekKey = key; pk.innerHTML = ''; msgs.forEach(n => { const c = n.cloneNode(true); c.className = cl(n); c.style.opacity = ''; pk.append(c); }); pk.classList.remove('gone'); }
   pk.classList.toggle('empty', !msgs.length);
 }
 $('#peek').addEventListener('mousedown', e => e.preventDefault());       // keep the chat box focused
