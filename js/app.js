@@ -256,6 +256,18 @@ function pickN(set) {
   while (o.length < 3 && n++ < 400) { const w = p[rnd(p.length)]; if (!o.includes(w)) o.push(w); }
   return o;
 }
+let swapN = 0;
+async function swapChoice(X, i, now) {
+  if ((X.sw || 0) >= 3) return;
+  const cur = arr(SEC.ch).length ? arr(SEC.ch) : (await net.get(`${base}/secret/${X.tid}/ch`) || []);
+  const list = arr(cur).slice(); if (i < 0 || i >= list.length) return;
+  const all = pool(X.set).filter(w => !list.includes(w));
+  const same = all.filter(w => diffOf(w) === diffOf(list[i]));
+  const from = same.length ? same : all; if (!from.length) return;
+  list[i] = from[rnd(from.length)];
+  await net.set(`${base}/secret/${X.tid}`, { ch: list }); SEC = { ...SEC, ch: list };
+  X.sw = (X.sw || 0) + 1; X.endAt = Math.max(X.endAt, now + 10000);          // a swap never leaves the drawer with less than 10s
+}
 const PACK_ORDER = ['classic', 'nature', 'food', 'household', 'vehicles', 'places', 'sports', 'people', 'body', 'school', 'tech', 'fantasy', 'festivals', 'desi', 'hindi'].filter(k => PACKS[k]);
 const packSize = k => PACKS[k][1].split(',').length;
 // Players with the same score share a place: 100, 100, 80 -> 1st, 1st, 3rd.
@@ -306,6 +318,7 @@ async function hostTick() {
   }
   if (X.ph === 'choose') {
     if (!X.order.includes(X.dr)) { toReveal(X, now); ch = true; }
+    else if (pendingPick && pendingPick[1] === X.tid && pendingPick[0] < 0) { await swapChoice(X, (-pendingPick[0] - 1) % 3, now); pendingPick = null; net.remove(`${base}/pick/${X.tid}`).catch(() => {}); ch = true; }
     else if (pendingPick && pendingPick[1] === X.tid) { await startDraw(X, pendingPick[0], now); pendingPick = null; ch = true; }
     else if (now > X.endAt) { await startDraw(X, rnd(3), now); ch = true; }
   } else if (X.ph === 'draw') {
@@ -344,7 +357,7 @@ async function nextTurn(X, now) {
   X.drawn.push(c); X.tid = old + 1; X.dr = c;
   await net.set(`${base}/secret/${X.tid}`, { ch: pickN(X.set) });
   for (const k of ['draw', 'secret', 'guesses', 'pick', 'rate']) net.remove(`${base}/${k}/${old}`).catch(() => {});
-  X.ph = 'choose'; X.endAt = now + 15000; X.g = {}; X.gp = {}; X.rev = []; X.hint = []; X.h = ''; X.word = '';
+  X.ph = 'choose'; X.endAt = now + 15000; X.sw = 0; X.g = {}; X.gp = {}; X.rev = []; X.hint = []; X.h = ''; X.word = '';
 }
 
 /* ---------- drawing ---------- */
@@ -551,7 +564,7 @@ function rateRow() {
 }
 function overlay() {
   const ov = $('#ov'), id = me(), host = S.host === id, isDr = S.dr === id;
-  const key = [S.ph, S.tid, isDr, host, !!lastCard, shots.length, S.ph === 'choose' ? arr(SEC.ch).join() : '', S.ph === 'reveal' ? S.word : '', S.ph === 'over' ? JSON.stringify(S.sc) : ''].join('|');
+  const key = [S.ph, S.tid, isDr, host, !!lastCard, shots.length, S.ph === 'choose' ? arr(SEC.ch).join() + '|' + (S.sw || 0) : '', S.ph === 'reveal' ? S.word : '', S.ph === 'over' ? JSON.stringify(S.sc) : ''].join('|');
   if (S.ph === 'draw') { ov.className = ''; ovKey = key; return; }
   if (key !== ovKey) {
     ovKey = key; let h = '';
@@ -585,7 +598,7 @@ function overlay() {
         </details>
         ${host ? '<button class="big" id="go">Start game</button>' : '<p class="muted center" id="wt"></p>'}</div>`;
     } else if (S.ph === 'choose') {
-      h = isDr ? `<div class="card pop"><h2>Choose a word</h2><div class="choices">${arr(SEC.ch).map((c, i) => { const d = diffOf(c); return `<button data-i="${i}">${esc(c)}<small class="df df-${d}">${d[0].toUpperCase() + d.slice(1)}</small></button>`; }).join('') || '<p class="muted">Loading words…</p>'}</div></div>`
+      h = isDr ? `<div class="card pop"><h2>Choose a word</h2><div class="choices">${arr(SEC.ch).map((c, i) => { const d = diffOf(c); return `<div class="chw"><button data-i="${i}">${esc(c)}<small class="df df-${d}">${d[0].toUpperCase() + d.slice(1)}</small></button>${(S.sw || 0) < 3 ? `<button class="chx" data-x="${i}" aria-label="Can't draw this, swap it" title="Can't draw this">✕</button>` : ''}</div>`; }).join('') || '<p class="muted">Loading words…</p>'}</div>${(S.sw || 0) < 3 && arr(SEC.ch).length ? '<p class="muted chhint">Tap ✕ to swap a word you can’t draw.</p>' : ''}</div>`
         : `<div class="card pop">${avOf(S.dr, true)}<h2>${esc(nameOf(S.dr))} is choosing a word…</h2></div>`;
     } else if (S.ph === 'reveal') {
       const rs = Object.entries(S.gp).sort((a, b) => b[1] - a[1]);
@@ -632,7 +645,12 @@ $('#ov').addEventListener('click', e => {
     const next = p.includes(k) ? (p.length > 1 ? p.filter(x => x !== k) : p) : [...p, k];
     pendingSet = { ...(pendingSet || {}), packs: next }; b.setAttribute('aria-pressed', next.includes(k)); return;
   }
-  if (b.dataset.i != null && S.ph === 'choose' && S.dr === me()) { net.set(`${base}/pick/${S.tid}`, +b.dataset.i); b.parentNode.querySelectorAll('button').forEach(x => x.disabled = true); }
+  if (b.dataset.i != null && S.ph === 'choose' && S.dr === me()) { net.set(`${base}/pick/${S.tid}`, +b.dataset.i); b.closest('.choices').querySelectorAll('button').forEach(x => x.disabled = true); }
+  if (b.dataset.x != null && S.ph === 'choose' && S.dr === me() && (S.sw || 0) < 3) {
+    const i = +b.dataset.x;
+    net.set(`${base}/pick/${S.tid}`, -(1 + i + 3 * (++swapN)));            // negative = "swap choice i for a new word"
+    b.closest('.choices').querySelectorAll('button').forEach(x => x.disabled = true);
+  }
   if (b.dataset.rate) rate(+b.dataset.rate);
 });
 $('#ov').addEventListener('change', e => {
@@ -647,6 +665,7 @@ function rate(v) { const id = me(); if (S.dr === id) return; net.set(`${base}/ra
 $('#hintbar').addEventListener('click', e => { const b = e.target.closest('[data-rate]'); if (b) rate(+b.dataset.rate); });
 
 function render() {
+  try { syncVK(); } catch (e) {}   // the on-screen keyboard setup may not exist yet on the very first render
   if (!S || !base) return;
   const id = me(), d = canDraw();
   $('#word').innerHTML = wordHtml();
@@ -682,16 +701,19 @@ function floatReact(r, u) {
 
 /* ---------- keyboard-safe chat bar (phones) ---------- */
 const small = () => matchMedia('(max-width:700px)').matches;
-let peekT = 0;
+let peekKey = '';
+// The strip above the keypad shows the last few guesses and game events, so wrong guesses stay visible while you type.
+// "X joined" / "X is choosing a word" notices stay out of it (they remain in the full chat). Tap the strip to hide it until the next message.
 function updatePeek() {
   if (!document.body.classList.contains('kb')) return;
-  const pk = $('#peek'); pk.innerHTML = '';
-  [...$('#log').children].slice(-3).forEach(n => pk.append(n.cloneNode(true)));
-  pk.classList.remove('gone'); clearTimeout(peekT);                    // fades away after 5s; a new message brings it back
-  peekT = setTimeout(() => pk.classList.add('gone'), 5000);
+  const pk = $('#peek');
+  const msgs = [...$('#log').children].filter(n => !n.classList.contains('info')).slice(-4);
+  const key = msgs.map(n => n.className + '|' + n.textContent).join('\n');
+  if (key !== peekKey) { peekKey = key; pk.innerHTML = ''; msgs.forEach(n => pk.append(n.cloneNode(true))); pk.classList.remove('gone'); }
+  pk.classList.toggle('empty', !msgs.length);
 }
 $('#peek').addEventListener('mousedown', e => e.preventDefault());       // keep the chat box focused
-$('#peek').addEventListener('click', () => { $('#peek').classList.add('gone'); clearTimeout(peekT); });  // tap to dismiss
+$('#peek').addEventListener('click', () => $('#peek').classList.add('gone'));
 function placeBar() {
   const vv = window.visualViewport, f = $('#cf');
   if (!vv || !small()) { f.style.bottom = ''; return; }
@@ -699,7 +721,7 @@ function placeBar() {
   f.style.bottom = off > 1 ? off + 'px' : '';
 }
 if (window.visualViewport) { visualViewport.addEventListener('resize', placeBar); visualViewport.addEventListener('scroll', placeBar); }
-$('#msg').addEventListener('focus', () => { if (small()) { document.body.classList.add('kb'); updatePeek(); } if (useVK()) { document.body.classList.add('vk'); window.scrollTo(0, 0); } setTimeout(placeBar, 300); });
+$('#msg').addEventListener('focus', () => { if (small()) { document.body.classList.add('kb'); peekKey = ''; updatePeek(); } if (useVK()) { document.body.classList.add('vk'); window.scrollTo(0, 0); } setTimeout(placeBar, 300); });
 $('#msg').addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== $('#msg')) { document.body.classList.remove('kb', 'vk'); placeBar(); } }, 150); });
 
 /* ---------- on-screen keyboard (phones): keeps the drawing big, like skribbl ---------- */
@@ -707,7 +729,8 @@ const VK_L = [['q','w','e','r','t','y','u','i','o','p'], ['a','s','d','f','g','h
 const VK_S = [['1','2','3','4','5','6','7','8','9','0'], ['-', "'", ',', '!', '?', '&', ':', ';', '/'], ['(', ')', '+', '=', '@', '#', '"', 'back']];
 let vkSym = false, vkUp = false, vkOff = false, vkRep = 0;
 const vkEl = $('#vk');
-const useVK = () => !vkOff && matchMedia('(max-width:700px)').matches && matchMedia('(pointer:coarse)').matches
+const needsNative = () => !!S && ((S.set.pmode === 'custom' && arr(S.set.packs).includes('hindi')) || /[^\x00-\x7f]/.test(String(S.set.custom || '')));   // Hindi / non-English words need the phone's own keyboard
+const useVK = () => !vkOff && !needsNative() && matchMedia('(max-width:700px)').matches && matchMedia('(pointer:coarse)').matches
   && !matchMedia('(orientation: landscape) and (max-height: 520px) and (min-width: 560px)').matches;
 function syncVK() { $('#msg').inputMode = useVK() ? 'none' : 'text'; }
 function vkBuild() {
